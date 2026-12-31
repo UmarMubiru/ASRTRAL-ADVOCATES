@@ -194,5 +194,5 @@ SIMPLE_JWT = {
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
 }
 ALLOW_SELF_REGISTRATION = os.environ.get(
-    'ALLOW_SELF_REGISTRATION', 'true' if DEBUG else 'false'
+    'ALLOW_SELF_REGISTRATION', 'true'
 ).lower() in {'1', 'true', 'yes'}
