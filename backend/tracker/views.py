@@ -1,4 +1,5 @@
 from difflib import unified_diff
+import logging
 
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
@@ -31,6 +32,7 @@ from .serializers import (CaseSerializer, DocumentActivitySerializer, DocumentSe
 
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def token_response(user):
@@ -88,8 +90,10 @@ class GoogleLoginView(APIView):
         client_id = settings.GOOGLE_OAUTH_CLIENT_ID
         credential = request.data.get('credential')
         if not client_id:
+            logger.error('Google sign-in unavailable: GOOGLE_OAUTH_CLIENT_ID is not configured.')
             return Response({'error': 'Google sign-in needs an OAuth client ID.'}, status=503)
         if not credential:
+            logger.warning('Google sign-in request rejected: credential is missing.')
             return Response({'error': 'Google credential is required.'}, status=400)
 
         try:
@@ -103,19 +107,27 @@ class GoogleLoginView(APIView):
                 audience=client_id,
             )
         except ValueError:
+            logger.warning('Google sign-in rejected: credential is invalid or expired.')
             return Response({'error': 'Google credential is invalid or expired.'}, status=400)
-        except (GoogleAuthError, OSError):
+        except ImportError:
+            logger.error('Google sign-in unavailable: Google requests transport dependency could not be imported.')
+            return Response({'error': 'Google sign-in is not available on this server.'}, status=503)
+        except (GoogleAuthError, OSError) as exc:
+            logger.warning('Google credential verification failed (%s).', type(exc).__name__)
             return Response({'error': 'Google sign-in could not be verified right now.'}, status=503)
 
         email = str(claims.get('email', '')).strip().lower()
         if not email or claims.get('email_verified') is not True:
+            logger.warning('Google sign-in rejected: verified email claim is missing.')
             return Response({'error': 'Google must provide a verified email address.'}, status=400)
 
         user = User.objects.filter(email__iexact=email).first()
         if user is None:
             if not settings.ALLOW_SELF_REGISTRATION:
+                logger.warning('Google sign-in rejected: self-registration is disabled for an unknown account.')
                 return Response({'error': 'Account registration is currently closed.'}, status=403)
             if User.objects.filter(username__iexact=email).exists():
+                logger.warning('Google sign-in rejected: the username conflicts with an existing account.')
                 return Response({'error': 'This Google account cannot be linked automatically.'}, status=409)
             user = User.objects.create_user(
                 username=email,
@@ -127,6 +139,7 @@ class GoogleLoginView(APIView):
             if staff_role:
                 user.tracker_roles.add(staff_role)
         if not user.is_active:
+            logger.warning('Google sign-in rejected: matching account is inactive.')
             return Response({'error': 'This account is inactive.'}, status=403)
         return Response(token_response(user))
 

@@ -1,7 +1,7 @@
 'use client';
 
 import Script from 'next/script';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
 declare global {
@@ -13,7 +13,7 @@ declare global {
             client_id: string;
             callback: (response: { credential: string }) => void;
           }) => void;
-          prompt: (callback?: (notice: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void) => void;
+          prompt: () => void;
         };
       };
     };
@@ -26,9 +26,10 @@ export function GoogleSignIn() {
   const { loginWithGoogle } = useAuth();
   const [scriptReady, setScriptReady] = useState(false);
   const [error, setError] = useState('');
+  const initialized = useRef(false);
 
   useEffect(() => {
-    if (!scriptReady || !clientId || !window.google) return;
+    if (!scriptReady || !clientId || !window.google || initialized.current) return;
     window.google.accounts.id.initialize({
       client_id: clientId,
       callback: response => {
@@ -38,6 +39,7 @@ export function GoogleSignIn() {
         });
       },
     });
+    initialized.current = true;
   }, [scriptReady, loginWithGoogle]);
 
   function signIn() {
@@ -50,11 +52,9 @@ export function GoogleSignIn() {
       return;
     }
     setError('');
-    window.google.accounts.id.prompt(notice => {
-      if (notice.isNotDisplayed() || notice.isSkippedMoment()) {
-        setError('Google sign-in could not open. Check the browser pop-up and account settings.');
-      }
-    });
+    // FedCM no longer provides reliable display/skip-moment notifications.
+    // The credential callback below remains the authoritative sign-in result.
+    window.google.accounts.id.prompt();
   }
 
   return <>

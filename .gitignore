@@ -15,5 +15,4 @@ frontend/.turbo/
 frontend/.env.local
 frontend/*.log
 backend/.venv/
-/backend/.env.example
 /.env.example

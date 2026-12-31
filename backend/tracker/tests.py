@@ -123,6 +123,17 @@ class GoogleLoginTests(APITestCase):
         self.assertTrue(User.objects.filter(email='google-user@example.invalid').exists())
         self.assertIn('token', response.data)
 
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID='astral-test-client.apps.googleusercontent.com')
+    @patch('google.oauth2.id_token.verify_oauth2_token', side_effect=ValueError('invalid token'))
+    def test_google_login_logs_invalid_credential_without_logging_token(self, verify):
+        credential = 'synthetic-sensitive-credential'
+        with self.assertLogs('tracker.views', level='WARNING') as captured:
+            response = self.client.post(reverse('tracker:google-login'), {'credential': credential})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('credential is invalid or expired', '\n'.join(captured.output))
+        self.assertNotIn(credential, '\n'.join(captured.output))
+
 
 class DocumentTests(APITestCase):
     def setUp(self):
